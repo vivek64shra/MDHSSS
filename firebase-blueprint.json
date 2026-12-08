@@ -40,7 +40,7 @@
     },
     "Setting": {
       "title": "Setting",
-      "description": "Portal wide configurations (result link, notice popups, gallery images, whatsapp groups, ticker marquee)",
+      "description": "Portal wide configurations (result link, notice popups, social spotlight Instagram/Facebook full-page splash, gallery images, whatsapp groups, ticker marquee)",
       "type": "object",
       "properties": {
         "data": { "type": "string" },

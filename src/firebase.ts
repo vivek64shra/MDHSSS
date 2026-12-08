@@ -26,6 +26,7 @@ import {
   PopupNoticeConfig,
   PortalStoreSnapshot,
   ResultLinkConfig,
+  SocialSpotlightConfig,
   sortWhatsAppGroups,
   TickerMarqueeConfig,
   WhatsAppGroupItem,
@@ -216,9 +217,10 @@ const initialResultCfg: ResultLinkConfig = {
 let storeState: PortalStoreSnapshot = {
   admissions: initialAdmissions,
   feedbacks: initialFeedbacks,
-  // Notice & Ticker start null until Firebase verifies (prevents stale/dummy flash!)
+  // Notice, Ticker & Social Spotlight start null until Firebase verifies (prevents stale/dummy flash!)
   popupNotice: null,
   tickerMarquee: null,
+  socialSpotlight: null,
   whatsappGroups: initialWhatsApp,
   galleryImages: initialGallery,
   resultLinkConfig: initialResultCfg,
@@ -227,6 +229,7 @@ let storeState: PortalStoreSnapshot = {
     feedbacks: false,
     popupNotice: false,
     tickerMarquee: false,
+    socialSpotlight: false,
     whatsappGroups: false,
     galleryImages: false,
     resultLinkConfig: false,
@@ -299,18 +302,21 @@ export async function testConnection(): Promise<boolean> {
 function hydrateOfflineFallback() {
   const cachedNotice = readCache<PopupNoticeConfig | null>('mdhss_popup_notification', null);
   const cachedTicker = readCache<TickerMarqueeConfig | null>('mdhss_ticker_marquee', null);
+  const cachedSpotlight = readCache<SocialSpotlightConfig | null>('mdhss_social_spotlight', null);
   const cachedWa = sortWhatsAppGroups(
     readCache<WhatsAppGroupItem[]>('mdhss_whatsapp_groups', DEFAULT_WHATSAPP_GROUPS)
   );
   updateStore({
     popupNotice: cachedNotice,
     tickerMarquee: cachedTicker,
+    socialSpotlight: cachedSpotlight,
     whatsappGroups: cachedWa,
     ready: {
       admissions: true,
       feedbacks: true,
       popupNotice: true,
       tickerMarquee: true,
+      socialSpotlight: true,
       whatsappGroups: true,
       galleryImages: true,
       resultLinkConfig: true,
@@ -467,6 +473,7 @@ export async function deleteFeedbackFromCloud(id: string): Promise<boolean> {
 export type SettingKey =
   | 'popup_notification'
   | 'ticker_marquee'
+  | 'social_spotlight'
   | 'whatsapp_groups'
   | 'gallery_images'
   | 'result_link_config'
@@ -484,6 +491,12 @@ function applyLocalSettingUpdate(key: SettingKey, data: any) {
     updateStore({
       tickerMarquee: data || null,
       ready: { ...storeState.ready, tickerMarquee: true },
+    });
+  } else if (key === 'social_spotlight') {
+    writeCache('mdhss_social_spotlight', data);
+    updateStore({
+      socialSpotlight: data || null,
+      ready: { ...storeState.ready, socialSpotlight: true },
     });
   } else if (key === 'whatsapp_groups') {
     const sorted = Array.isArray(data) ? sortWhatsAppGroups(data) : [];
@@ -568,6 +581,7 @@ export async function fetchSettingFromCloud(key: SettingKey): Promise<any | null
     // Offline fallback
     if (key === 'popup_notification') return readCache('mdhss_popup_notification', null);
     if (key === 'ticker_marquee') return readCache('mdhss_ticker_marquee', null);
+    if (key === 'social_spotlight') return readCache('mdhss_social_spotlight', null);
     if (key === 'whatsapp_groups') return readCache('mdhss_whatsapp_groups', DEFAULT_WHATSAPP_GROUPS);
     if (key === 'gallery_images') return readCache('mdhss_gallery_images', []);
     if (key === 'result_link_config') return readCache('mdhss_result_link_config', DEFAULT_RESULT_LINK_CONFIG);
@@ -637,6 +651,7 @@ export async function getFirebaseOverview(): Promise<FirebaseOverviewReport> {
     const settingKeys = [
       'popup_notification',
       'ticker_marquee',
+      'social_spotlight',
       'whatsapp_groups',
       'gallery_images',
       'result_link_config',
@@ -706,6 +721,7 @@ export async function refreshAllFromCloud(): Promise<boolean> {
       fetchFeedbacksFromCloud(),
       fetchSettingFromCloud('popup_notification'),
       fetchSettingFromCloud('ticker_marquee'),
+      fetchSettingFromCloud('social_spotlight'),
       fetchSettingFromCloud('whatsapp_groups'),
       fetchSettingFromCloud('gallery_images'),
       fetchSettingFromCloud('result_link_config'),
@@ -996,6 +1012,35 @@ export function setupRealtimeCloudSync() {
     activeUnsubscribers.push(unsubResult);
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, 'settings/result_link_config');
+  }
+
+  // 8. Live Social Spotlight (Instagram / Facebook Full-Page 3-Second Splash) Listener
+  try {
+    const unsubSpotlight = onSnapshot(
+      doc(db, 'settings', 'social_spotlight'),
+      (snap) => {
+        const raw = snap.exists() ? (snap.data()?.data as SocialSpotlightConfig | undefined) : null;
+        const valid = raw && typeof raw === 'object' && raw.url ? raw : null;
+        writeCache('mdhss_social_spotlight', valid);
+        updateStore({
+          socialSpotlight: valid,
+          ready: { ...storeState.ready, socialSpotlight: true },
+          connectionStatus: 'online',
+          lastSyncAt: new Date().toISOString(),
+        });
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, 'settings/social_spotlight');
+        const fallback = readCache<SocialSpotlightConfig | null>('mdhss_social_spotlight', null);
+        updateStore({
+          socialSpotlight: fallback,
+          ready: { ...storeState.ready, socialSpotlight: true },
+        });
+      }
+    );
+    activeUnsubscribers.push(unsubSpotlight);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, 'settings/social_spotlight');
   }
 }
 

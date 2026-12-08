@@ -15,14 +15,21 @@ import {
   RefreshCw,
   Shield,
   Smartphone,
+  Sparkles,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
 import { refreshAllFromCloud, usePortalStore } from '../../firebase';
-import { AdminSession, isValidActiveNotice, PortalRole } from '../../types/portal';
+import {
+  AdminSession,
+  isValidActiveNotice,
+  isValidActiveSocialSpotlight,
+  PortalRole,
+} from '../../types/portal';
 import { ConfirmDialogState, ConfirmModal, ToastMessage, ToastStack } from './AdminUiHelpers';
 import NoticeTab from './tabs/NoticeTab';
 import TickerTab from './tabs/TickerTab';
+import SocialSpotlightTab from './tabs/SocialSpotlightTab';
 import WhatsAppTab from './tabs/WhatsAppTab';
 import AdmissionsTab from './tabs/AdmissionsTab';
 import FeedbacksTab from './tabs/FeedbacksTab';
@@ -35,6 +42,7 @@ type AdminTabId =
   | 'admissions'
   | 'feedbacks'
   | 'notice'
+  | 'spotlight'
   | 'ticker'
   | 'gallery'
   | 'result'
@@ -382,6 +390,7 @@ export default function AdminPortalApp() {
   // 3. CLASSIC FAMILIAR ADMIN DASHBOARD INTERFACE (Powered by Real-Time React + Firestore)
   // ==========================================
   const noticeActive = isValidActiveNotice(store.popupNotice);
+  const spotlightActive = isValidActiveSocialSpotlight(store.socialSpotlight);
   const tickerActive = Boolean(
     store.tickerMarquee &&
       store.tickerMarquee.enabled !== 'false' &&
@@ -419,6 +428,14 @@ export default function AdminPortalApp() {
       activeClass: 'bg-gradient-to-r from-sky-600 to-cyan-700 text-white border-sky-700 shadow-md',
       inactiveClass: 'bg-white text-sky-900 border-sky-300 hover:bg-sky-50',
       count: noticeActive ? 'LIVE' : undefined,
+    },
+    {
+      id: 'spotlight',
+      label: 'उपलब्धि स्पॉटलाइट (Insta/FB 3s)',
+      icon: <Sparkles className="w-4 h-4" />,
+      activeClass: 'bg-gradient-to-r from-pink-600 via-rose-600 to-orange-500 text-white border-pink-700 shadow-md',
+      inactiveClass: 'bg-white text-pink-900 border-pink-300 hover:bg-pink-50',
+      count: spotlightActive ? 'LIVE' : undefined,
     },
     {
       id: 'ticker',
@@ -606,6 +623,9 @@ export default function AdminPortalApp() {
             <FeedbacksTab onToast={pushToast} onConfirm={requestConfirm} />
           )}
           {activeTab === 'notice' && <NoticeTab onToast={pushToast} onConfirm={requestConfirm} />}
+          {activeTab === 'spotlight' && (
+            <SocialSpotlightTab onToast={pushToast} onConfirm={requestConfirm} />
+          )}
           {activeTab === 'ticker' && <TickerTab onToast={pushToast} onConfirm={requestConfirm} />}
           {activeTab === 'gallery' && <GalleryTab onToast={pushToast} onConfirm={requestConfirm} />}
           {activeTab === 'result' && <ResultLinkTab onToast={pushToast} />}

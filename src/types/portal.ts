@@ -83,6 +83,20 @@ export interface ResultLinkConfig {
   updatedAt?: string;
 }
 
+export type SocialPlatform = 'instagram' | 'facebook' | 'other';
+
+export interface SocialSpotlightConfig {
+  enabled: 'true' | 'false';
+  platform: SocialPlatform;
+  url: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  imageUrl?: string;
+  durationSeconds: number;
+  updatedAt?: string;
+}
+
 export type PortalRole = 'admin' | 'staff';
 
 export interface AdminSession {
@@ -96,6 +110,7 @@ export interface PortalStoreSnapshot {
   feedbacks: FeedbackRecord[];
   popupNotice: PopupNoticeConfig | null;
   tickerMarquee: TickerMarqueeConfig | null;
+  socialSpotlight: SocialSpotlightConfig | null;
   whatsappGroups: WhatsAppGroupItem[];
   galleryImages: GalleryImageItem[];
   resultLinkConfig: ResultLinkConfig;
@@ -104,6 +119,7 @@ export interface PortalStoreSnapshot {
     feedbacks: boolean;
     popupNotice: boolean;
     tickerMarquee: boolean;
+    socialSpotlight: boolean;
     whatsappGroups: boolean;
     galleryImages: boolean;
     resultLinkConfig: boolean;
@@ -448,6 +464,74 @@ export function isValidActiveNotice(noticeData: PopupNoticeConfig | null | undef
   ) {
     return false;
   }
+  return true;
+}
+
+export function detectSocialPlatform(url: string): SocialPlatform {
+  const lower = String(url || '').trim().toLowerCase();
+  if (lower.includes('instagram.com') || lower.includes('instagr.am')) return 'instagram';
+  if (lower.includes('facebook.com') || lower.includes('fb.com') || lower.includes('fb.watch') || lower.includes('m.facebook.com')) {
+    return 'facebook';
+  }
+  return 'other';
+}
+
+export function normalizeSocialUrl(rawUrl: string): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^(www\.)?(instagram\.com|instagr\.am|facebook\.com|m\.facebook\.com|fb\.watch|fb\.com)/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
+export function getSocialEmbedUrl(rawUrl: string): string | null {
+  const cleanUrl = normalizeSocialUrl(rawUrl);
+  if (!/^https?:\/\//i.test(cleanUrl)) return null;
+
+  try {
+    const parsed = new URL(cleanUrl);
+    const host = parsed.hostname.toLowerCase();
+
+    // Instagram Posts, Reels & TV embeds
+    if (host.includes('instagram.com')) {
+      const match = parsed.pathname.match(/\/(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/i);
+      if (match) {
+        const kind = match[1].toLowerCase() === 'reels' ? 'reel' : match[1].toLowerCase();
+        const shortcode = match[2];
+        return `https://www.instagram.com/${kind}/${shortcode}/embed/captioned/`;
+      }
+      return null;
+    }
+
+    // Facebook Post / Photo / Video / Reel embeds (skip /share/ shortlinks which refuse framing)
+    if (host.includes('facebook.com') || host.includes('fb.watch')) {
+      if (parsed.pathname.includes('/share/')) return null;
+      const isVideo =
+        host.includes('fb.watch') ||
+        parsed.pathname.includes('/reel/') ||
+        parsed.pathname.includes('/videos/') ||
+        parsed.pathname.includes('/watch');
+      const endpoint = isVideo
+        ? 'https://www.facebook.com/plugins/video.php'
+        : 'https://www.facebook.com/plugins/post.php';
+      return `${endpoint}?href=${encodeURIComponent(cleanUrl)}&show_text=true&width=500`;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+export function isValidActiveSocialSpotlight(
+  data: SocialSpotlightConfig | null | undefined
+): data is SocialSpotlightConfig {
+  if (!data || typeof data !== 'object') return false;
+  if (data.enabled === 'false') return false;
+  const normalized = normalizeSocialUrl(data.url);
+  if (!normalized || !/^https?:\/\//i.test(normalized)) return false;
   return true;
 }
 
