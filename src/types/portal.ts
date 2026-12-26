@@ -97,6 +97,41 @@ export interface SocialSpotlightConfig {
   updatedAt?: string;
 }
 
+export type FestivalPresetId =
+  | 'new_year_2027'
+  | 'navratri'
+  | 'diwali'
+  | 'holi'
+  | 'independence_day'
+  | 'republic_day'
+  | 'basant_panchami'
+  | 'christmas'
+  | 'annual_day'
+  | 'custom';
+
+export type FestivalIntensity = 'light' | 'medium' | 'festive';
+
+export type FestivalThemeKey = 'royal_gold' | 'crimson_gold' | 'rainbow' | 'tricolor' | 'yellow_gold' | 'red_green' | 'blue_gold';
+
+export interface FestivalCelebrationConfig {
+  enabled: 'true' | 'false';
+  preset: FestivalPresetId;
+  theme: FestivalThemeKey;
+  emoji: string;
+  badge?: string;
+  title: string;
+  message: string;
+  showBalloons: boolean;
+  showJhalar: boolean;
+  showConfetti: boolean;
+  showBanner: boolean;
+  showFlag?: boolean;
+  splashDurationSeconds?: number;
+  autoCloseSeconds?: number;
+  intensity: FestivalIntensity;
+  updatedAt?: string;
+}
+
 export type PortalRole = 'admin' | 'staff';
 
 export interface AdminSession {
@@ -111,6 +146,7 @@ export interface PortalStoreSnapshot {
   popupNotice: PopupNoticeConfig | null;
   tickerMarquee: TickerMarqueeConfig | null;
   socialSpotlight: SocialSpotlightConfig | null;
+  festivalCelebration: FestivalCelebrationConfig | null;
   whatsappGroups: WhatsAppGroupItem[];
   galleryImages: GalleryImageItem[];
   resultLinkConfig: ResultLinkConfig;
@@ -120,6 +156,7 @@ export interface PortalStoreSnapshot {
     popupNotice: boolean;
     tickerMarquee: boolean;
     socialSpotlight: boolean;
+    festivalCelebration: boolean;
     whatsappGroups: boolean;
     galleryImages: boolean;
     resultLinkConfig: boolean;
@@ -533,6 +570,261 @@ export function isValidActiveSocialSpotlight(
   const normalized = normalizeSocialUrl(data.url);
   if (!normalized || !/^https?:\/\//i.test(normalized)) return false;
   return true;
+}
+
+export interface FestivalThemePalette {
+  label: string;
+  colors: string[];
+  bannerBg: string;
+  bannerBorder: string;
+  accentColor: string;
+  particleShape: 'confetti' | 'petal' | 'ribbon' | 'snow';
+}
+
+export const FESTIVAL_THEMES: Record<FestivalThemeKey, FestivalThemePalette> = {
+  royal_gold: {
+    label: '🎊 नव वर्ष गोल्ड व मल्टीकलर',
+    colors: ['#f59e0b', '#fbbf24', '#ec4899', '#38bdf8', '#a855f7', '#10b981'],
+    bannerBg: 'linear-gradient(135deg, #0f172a 0%, #312e81 55%, #be185d 100%)',
+    bannerBorder: '#fde047',
+    accentColor: '#fde047',
+    particleShape: 'confetti',
+  },
+  crimson_gold: {
+    label: '🕉️ माँ दुर्गा लाल व स्वर्ण',
+    colors: ['#dc2626', '#f59e0b', '#ea580c', '#fde047', '#be123c', '#fb923c'],
+    bannerBg: 'linear-gradient(135deg, #7f1d1d 0%, #b91c1c 55%, #d97706 100%)',
+    bannerBorder: '#fde68a',
+    accentColor: '#fef08a',
+    particleShape: 'petal',
+  },
+  rainbow: {
+    label: '🌈 होली रंगीन गुलाल',
+    colors: ['#ec4899', '#06b6d4', '#facc15', '#22c55e', '#a855f7', '#f97316'],
+    bannerBg: 'linear-gradient(135deg, #be185d 0%, #7e22ce 50%, #0284c7 100%)',
+    bannerBorder: '#f9a8d4',
+    accentColor: '#fef08a',
+    particleShape: 'confetti',
+  },
+  tricolor: {
+    label: '🇮🇳 तिरंगा (केसरिया, श्वेत, हरा)',
+    colors: ['#f97316', '#ffffff', '#16a34a', '#fb923c', '#22c55e', '#1e3a8a'],
+    bannerBg: 'linear-gradient(135deg, #ea580c 0%, #1e3a8a 52%, #15803d 100%)',
+    bannerBorder: '#ffffff',
+    accentColor: '#fef08a',
+    particleShape: 'ribbon',
+  },
+  yellow_gold: {
+    label: '🌼 बसंत / सरस्वती पीला व स्वर्ण',
+    colors: ['#facc15', '#f59e0b', '#fbbf24', '#ea580c', '#fde047', '#fb923c'],
+    bannerBg: 'linear-gradient(135deg, #b45309 0%, #d97706 55%, #ca8a04 100%)',
+    bannerBorder: '#fef08a',
+    accentColor: '#fef9c3',
+    particleShape: 'petal',
+  },
+  red_green: {
+    label: '🎄 क्रिसमस लाल, हरा व स्नो',
+    colors: ['#dc2626', '#16a34a', '#ffffff', '#fde047', '#ef4444', '#e0f2fe'],
+    bannerBg: 'linear-gradient(135deg, #7f1d1d 0%, #14532d 65%, #166534 100%)',
+    bannerBorder: '#fde68a',
+    accentColor: '#fef08a',
+    particleShape: 'snow',
+  },
+  blue_gold: {
+    label: '🏆 विद्यालय रॉयल ब्लू व गोल्ड',
+    colors: ['#0284c7', '#fbbf24', '#38bdf8', '#f59e0b', '#e11d48', '#ffffff'],
+    bannerBg: 'linear-gradient(135deg, #0c4a6e 0%, #0369a1 55%, #1d4ed8 100%)',
+    bannerBorder: '#fde047',
+    accentColor: '#fde047',
+    particleShape: 'confetti',
+  },
+};
+
+export interface FestivalPresetDefinition {
+  id: FestivalPresetId;
+  label: string;
+  emoji: string;
+  badge: string;
+  theme: FestivalThemeKey;
+  title: string;
+  message: string;
+  showBalloons: boolean;
+  showJhalar: boolean;
+  showConfetti: boolean;
+  showFlag: boolean;
+}
+
+export const FESTIVAL_PRESETS: FestivalPresetDefinition[] = [
+  {
+    id: 'new_year_2027',
+    label: 'नव वर्ष 2027',
+    emoji: '🎉',
+    badge: '🎊 स्वागत है 2027 • MDHSSS सेमरिया',
+    theme: 'royal_gold',
+    title: 'नव वर्ष 2027 की हार्दिक शुभकामनाएं!',
+    message: 'माँ दुर्गा उच्चतर माध्यमिक विद्यालय, सेमरिया परिवार की ओर से आपको व आपके परिवार को खुशियों भरा नव वर्ष।',
+    showBalloons: true,
+    showJhalar: true,
+    showConfetti: true,
+    showFlag: false,
+  },
+  {
+    id: 'navratri',
+    label: 'नवरात्रि / दुर्गा उत्सव',
+    emoji: '🕉️',
+    badge: '🙏 जय माता दी • पावन नवरात्रि',
+    theme: 'crimson_gold',
+    title: 'शुभ नवरात्रि एवं माँ दुर्गा उत्सव!',
+    message: 'माँ दुर्गा आप सभी के जीवन में सुख, शांति, समृद्धि और उत्तम विद्या का आशीर्वाद प्रदान करें।',
+    showBalloons: false,
+    showJhalar: true,
+    showConfetti: true,
+    showFlag: false,
+  },
+  {
+    id: 'diwali',
+    label: 'दीपावली उत्सव',
+    emoji: '🪔',
+    badge: '✨ प्रकाश का महापर्व',
+    theme: 'crimson_gold',
+    title: 'शुभ दीपावली!',
+    message: 'MDHSSS सेमरिया परिवार की ओर से प्रकाश, सुख और समृद्धि के महापर्व दीपावली की हार्दिक शुभकामनाएं।',
+    showBalloons: false,
+    showJhalar: true,
+    showConfetti: true,
+    showFlag: false,
+  },
+  {
+    id: 'holi',
+    label: 'होली महोत्सव',
+    emoji: '🌈',
+    badge: '🎨 रंगों का उत्सव',
+    theme: 'rainbow',
+    title: 'रंगों के पावन पर्व होली की शुभकामनाएं!',
+    message: 'आपका जीवन खुशियों, सफलता और उमंग के इंद्रधनुषी रंगों से सदैव सराबोर रहे।',
+    showBalloons: true,
+    showJhalar: true,
+    showConfetti: true,
+    showFlag: false,
+  },
+  {
+    id: 'republic_day',
+    label: 'गणतंत्र दिवस (26 जनवरी)',
+    emoji: '🇮🇳',
+    badge: '🇮🇳 राष्ट्रीय पर्व • 26 जनवरी',
+    theme: 'tricolor',
+    title: '78वें गणतंत्र दिवस की हार्दिक शुभकामनाएं!',
+    message: 'आइए, शिक्षा, अनुशासन और देशप्रेम से सशक्त भारत के निर्माण का संकल्प लें। जय हिंद! वंदे मातरम्!',
+    showBalloons: true,
+    showJhalar: true,
+    showConfetti: true,
+    showFlag: true,
+  },
+  {
+    id: 'independence_day',
+    label: 'स्वतंत्रता दिवस (15 अगस्त)',
+    emoji: '🇮🇳',
+    badge: '🇮🇳 आजादी का पर्व • 15 अगस्त',
+    theme: 'tricolor',
+    title: 'स्वतंत्रता दिवस की हार्दिक शुभकामनाएं!',
+    message: 'वीर अमर शहीदों को नमन — माँ दुर्गा उ.मा.वि. सेमरिया की ओर से राष्ट्र गौरव की शुभकामनाएं। जय हिंद!',
+    showBalloons: true,
+    showJhalar: true,
+    showConfetti: true,
+    showFlag: true,
+  },
+  {
+    id: 'basant_panchami',
+    label: 'बसंत पंचमी / सरस्वती पूजा',
+    emoji: '🌼',
+    badge: '📚 विद्या दायिनी माँ सरस्वती',
+    theme: 'yellow_gold',
+    title: 'शुभ बसंत पंचमी एवं माँ सरस्वती पूजन!',
+    message: 'विद्या की अधिष्ठात्री माँ सरस्वती सभी विद्यार्थियों को सद्बुद्धि एवं उज्ज्वल भविष्य प्रदान करें।',
+    showBalloons: false,
+    showJhalar: true,
+    showConfetti: true,
+    showFlag: false,
+  },
+  {
+    id: 'christmas',
+    label: 'क्रिसमस',
+    emoji: '🎄',
+    badge: '❄️ आनंद व शांति का पर्व',
+    theme: 'red_green',
+    title: 'मैरी क्रिसमस!',
+    message: 'आप सभी को प्रेम, शांति, आनंद और नई उम्मीदों से भरे क्रिसमस की शुभकामनाएं।',
+    showBalloons: true,
+    showJhalar: true,
+    showConfetti: true,
+    showFlag: false,
+  },
+  {
+    id: 'annual_day',
+    label: 'वार्षिक उत्सव',
+    emoji: '🏆',
+    badge: '🎓 विद्यालय गौरव उत्सव',
+    theme: 'blue_gold',
+    title: 'भव्य वार्षिकोत्सव एवं पुरस्कार समारोह!',
+    message: 'MDHSSS सेमरिया के समस्त विद्यार्थियों एवं अभिभावकों का इस गौरवपूर्ण उत्सव में हार्दिक स्वागत है।',
+    showBalloons: true,
+    showJhalar: true,
+    showConfetti: true,
+    showFlag: false,
+  },
+  {
+    id: 'custom',
+    label: 'कस्टम त्यौहार / अवसर',
+    emoji: '✨',
+    badge: '🎉 विशेष शुभकामनाएं',
+    theme: 'royal_gold',
+    title: '',
+    message: '',
+    showBalloons: true,
+    showJhalar: true,
+    showConfetti: true,
+    showFlag: false,
+  },
+];
+
+export const DEFAULT_NEW_YEAR_2027_CONFIG: FestivalCelebrationConfig = {
+  enabled: 'true',
+  preset: 'new_year_2027',
+  theme: 'royal_gold',
+  emoji: '🎉',
+  badge: '🎊 स्वागत है 2027 • MDHSSS सेमरिया',
+  title: 'नव वर्ष 2027 की हार्दिक शुभकामनाएं!',
+  message: 'माँ दुर्गा उ.मा.वि. सेमरिया परिवार की ओर से आपको व आपके परिवार को खुशियों भरा नया साल।',
+  showBalloons: true,
+  showJhalar: true,
+  showConfetti: true,
+  showBanner: true,
+  showFlag: false,
+  splashDurationSeconds: 3,
+  autoCloseSeconds: 20,
+  intensity: 'medium',
+};
+
+export function isNewYear2027SeasonActive(): boolean {
+  try {
+    return Date.now() < new Date('2027-02-01T00:00:00+05:30').getTime();
+  } catch {
+    return false;
+  }
+}
+
+export function isValidActiveFestival(
+  data: FestivalCelebrationConfig | null | undefined
+): data is FestivalCelebrationConfig {
+  if (!data || typeof data !== 'object') return false;
+  if (data.enabled !== 'true') return false;
+  return Boolean(
+    data.showBalloons ||
+      data.showJhalar ||
+      data.showConfetti ||
+      data.showBanner ||
+      data.showFlag
+  );
 }
 
 export function compressImageToTargetSize(

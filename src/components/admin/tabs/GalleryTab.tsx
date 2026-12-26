@@ -40,6 +40,7 @@ export default function GalleryTab({ onToast, onConfirm }: Props) {
       onToast('error', err?.message || 'फोटो कंप्रेशन में त्रुटि आई।');
     } finally {
       setCompressing(false);
+      e.target.value = '';
     }
   };
 

@@ -12,6 +12,7 @@ import {
   Megaphone,
   MessageCircle,
   MessageSquare,
+  PartyPopper,
   RefreshCw,
   Shield,
   Smartphone,
@@ -22,6 +23,7 @@ import {
 import { refreshAllFromCloud, usePortalStore } from '../../firebase';
 import {
   AdminSession,
+  isValidActiveFestival,
   isValidActiveNotice,
   isValidActiveSocialSpotlight,
   PortalRole,
@@ -30,6 +32,7 @@ import { ConfirmDialogState, ConfirmModal, ToastMessage, ToastStack } from './Ad
 import NoticeTab from './tabs/NoticeTab';
 import TickerTab from './tabs/TickerTab';
 import SocialSpotlightTab from './tabs/SocialSpotlightTab';
+import FestivalTab from './tabs/FestivalTab';
 import WhatsAppTab from './tabs/WhatsAppTab';
 import AdmissionsTab from './tabs/AdmissionsTab';
 import FeedbacksTab from './tabs/FeedbacksTab';
@@ -43,6 +46,7 @@ type AdminTabId =
   | 'feedbacks'
   | 'notice'
   | 'spotlight'
+  | 'festival'
   | 'ticker'
   | 'gallery'
   | 'result'
@@ -391,6 +395,7 @@ export default function AdminPortalApp() {
   // ==========================================
   const noticeActive = isValidActiveNotice(store.popupNotice);
   const spotlightActive = isValidActiveSocialSpotlight(store.socialSpotlight);
+  const festivalActive = isValidActiveFestival(store.festivalCelebration);
   const tickerActive = Boolean(
     store.tickerMarquee &&
       store.tickerMarquee.enabled !== 'false' &&
@@ -436,6 +441,14 @@ export default function AdminPortalApp() {
       activeClass: 'bg-gradient-to-r from-pink-600 via-rose-600 to-orange-500 text-white border-pink-700 shadow-md',
       inactiveClass: 'bg-white text-pink-900 border-pink-300 hover:bg-pink-50',
       count: spotlightActive ? 'LIVE' : undefined,
+    },
+    {
+      id: 'festival',
+      label: 'उत्सव व त्यौहार (New Year 2027)',
+      icon: <PartyPopper className="w-4 h-4" />,
+      activeClass: 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-600 text-white border-amber-600 shadow-md',
+      inactiveClass: 'bg-white text-amber-900 border-amber-300 hover:bg-amber-50',
+      count: festivalActive ? 'LIVE' : undefined,
     },
     {
       id: 'ticker',
@@ -625,6 +638,9 @@ export default function AdminPortalApp() {
           {activeTab === 'notice' && <NoticeTab onToast={pushToast} onConfirm={requestConfirm} />}
           {activeTab === 'spotlight' && (
             <SocialSpotlightTab onToast={pushToast} onConfirm={requestConfirm} />
+          )}
+          {activeTab === 'festival' && (
+            <FestivalTab onToast={pushToast} onConfirm={requestConfirm} />
           )}
           {activeTab === 'ticker' && <TickerTab onToast={pushToast} onConfirm={requestConfirm} />}
           {activeTab === 'gallery' && <GalleryTab onToast={pushToast} onConfirm={requestConfirm} />}

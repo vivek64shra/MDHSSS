@@ -19,10 +19,13 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 import {
   AdmissionRecord,
+  DEFAULT_NEW_YEAR_2027_CONFIG,
   DEFAULT_RESULT_LINK_CONFIG,
   DEFAULT_WHATSAPP_GROUPS,
   FeedbackRecord,
+  FestivalCelebrationConfig,
   GalleryImageItem,
+  isNewYear2027SeasonActive,
   PopupNoticeConfig,
   PortalStoreSnapshot,
   ResultLinkConfig,
@@ -221,6 +224,7 @@ let storeState: PortalStoreSnapshot = {
   popupNotice: null,
   tickerMarquee: null,
   socialSpotlight: null,
+  festivalCelebration: null,
   whatsappGroups: initialWhatsApp,
   galleryImages: initialGallery,
   resultLinkConfig: initialResultCfg,
@@ -230,6 +234,7 @@ let storeState: PortalStoreSnapshot = {
     popupNotice: false,
     tickerMarquee: false,
     socialSpotlight: false,
+    festivalCelebration: false,
     whatsappGroups: false,
     galleryImages: false,
     resultLinkConfig: false,
@@ -299,10 +304,20 @@ export async function testConnection(): Promise<boolean> {
   }
 }
 
+function getDefaultFestivalFallback(): FestivalCelebrationConfig | null {
+  const cleared = readCache<boolean>('mdhss_festival_cleared', false);
+  if (cleared) return null;
+  return isNewYear2027SeasonActive() ? { ...DEFAULT_NEW_YEAR_2027_CONFIG } : null;
+}
+
 function hydrateOfflineFallback() {
   const cachedNotice = readCache<PopupNoticeConfig | null>('mdhss_popup_notification', null);
   const cachedTicker = readCache<TickerMarqueeConfig | null>('mdhss_ticker_marquee', null);
   const cachedSpotlight = readCache<SocialSpotlightConfig | null>('mdhss_social_spotlight', null);
+  const cachedFestival = readCache<FestivalCelebrationConfig | null>(
+    'mdhss_festival_celebration',
+    getDefaultFestivalFallback()
+  );
   const cachedWa = sortWhatsAppGroups(
     readCache<WhatsAppGroupItem[]>('mdhss_whatsapp_groups', DEFAULT_WHATSAPP_GROUPS)
   );
@@ -310,6 +325,7 @@ function hydrateOfflineFallback() {
     popupNotice: cachedNotice,
     tickerMarquee: cachedTicker,
     socialSpotlight: cachedSpotlight,
+    festivalCelebration: cachedFestival,
     whatsappGroups: cachedWa,
     ready: {
       admissions: true,
@@ -317,6 +333,7 @@ function hydrateOfflineFallback() {
       popupNotice: true,
       tickerMarquee: true,
       socialSpotlight: true,
+      festivalCelebration: true,
       whatsappGroups: true,
       galleryImages: true,
       resultLinkConfig: true,
@@ -474,6 +491,7 @@ export type SettingKey =
   | 'popup_notification'
   | 'ticker_marquee'
   | 'social_spotlight'
+  | 'festival_celebration'
   | 'whatsapp_groups'
   | 'gallery_images'
   | 'result_link_config'
@@ -497,6 +515,17 @@ function applyLocalSettingUpdate(key: SettingKey, data: any) {
     updateStore({
       socialSpotlight: data || null,
       ready: { ...storeState.ready, socialSpotlight: true },
+    });
+  } else if (key === 'festival_celebration') {
+    if (data === null || data === undefined) {
+      writeCache('mdhss_festival_cleared', true);
+    } else {
+      writeCache('mdhss_festival_cleared', false);
+    }
+    writeCache('mdhss_festival_celebration', data);
+    updateStore({
+      festivalCelebration: data || null,
+      ready: { ...storeState.ready, festivalCelebration: true },
     });
   } else if (key === 'whatsapp_groups') {
     const sorted = Array.isArray(data) ? sortWhatsAppGroups(data) : [];
@@ -582,6 +611,7 @@ export async function fetchSettingFromCloud(key: SettingKey): Promise<any | null
     if (key === 'popup_notification') return readCache('mdhss_popup_notification', null);
     if (key === 'ticker_marquee') return readCache('mdhss_ticker_marquee', null);
     if (key === 'social_spotlight') return readCache('mdhss_social_spotlight', null);
+    if (key === 'festival_celebration') return readCache('mdhss_festival_celebration', getDefaultFestivalFallback());
     if (key === 'whatsapp_groups') return readCache('mdhss_whatsapp_groups', DEFAULT_WHATSAPP_GROUPS);
     if (key === 'gallery_images') return readCache('mdhss_gallery_images', []);
     if (key === 'result_link_config') return readCache('mdhss_result_link_config', DEFAULT_RESULT_LINK_CONFIG);
@@ -652,6 +682,7 @@ export async function getFirebaseOverview(): Promise<FirebaseOverviewReport> {
       'popup_notification',
       'ticker_marquee',
       'social_spotlight',
+      'festival_celebration',
       'whatsapp_groups',
       'gallery_images',
       'result_link_config',
@@ -722,6 +753,7 @@ export async function refreshAllFromCloud(): Promise<boolean> {
       fetchSettingFromCloud('popup_notification'),
       fetchSettingFromCloud('ticker_marquee'),
       fetchSettingFromCloud('social_spotlight'),
+      fetchSettingFromCloud('festival_celebration'),
       fetchSettingFromCloud('whatsapp_groups'),
       fetchSettingFromCloud('gallery_images'),
       fetchSettingFromCloud('result_link_config'),
@@ -1041,6 +1073,49 @@ export function setupRealtimeCloudSync() {
     activeUnsubscribers.push(unsubSpotlight);
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, 'settings/social_spotlight');
+  }
+
+  // 9. Live Festival & New Year Celebration Listener (zero writes inside onSnapshot!)
+  try {
+    const unsubFestival = onSnapshot(
+      doc(db, 'settings', 'festival_celebration'),
+      (snap) => {
+        if (snap.exists()) {
+          const raw = snap.data()?.data as FestivalCelebrationConfig | undefined;
+          const valid = raw && typeof raw === 'object' ? raw : null;
+          writeCache('mdhss_festival_cleared', valid === null);
+          writeCache('mdhss_festival_celebration', valid);
+          updateStore({
+            festivalCelebration: valid,
+            ready: { ...storeState.ready, festivalCelebration: true },
+            connectionStatus: 'online',
+            lastSyncAt: new Date().toISOString(),
+          });
+        } else {
+          // Only fall back to New Year 2027 default before Feb 2027 if admin hasn't explicitly cleared it
+          const defaultCfg = getDefaultFestivalFallback();
+          updateStore({
+            festivalCelebration: defaultCfg,
+            ready: { ...storeState.ready, festivalCelebration: true },
+            connectionStatus: 'online',
+          });
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, 'settings/festival_celebration');
+        const fallback = readCache<FestivalCelebrationConfig | null>(
+          'mdhss_festival_celebration',
+          getDefaultFestivalFallback()
+        );
+        updateStore({
+          festivalCelebration: fallback,
+          ready: { ...storeState.ready, festivalCelebration: true },
+        });
+      }
+    );
+    activeUnsubscribers.push(unsubFestival);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, 'settings/festival_celebration');
   }
 }
 

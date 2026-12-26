@@ -341,6 +341,9 @@
         }
       }
       window._currentAppPage = pageId;
+      try {
+        window.dispatchEvent(new CustomEvent('mdhss_page_changed', { detail: { page: pageId } }));
+      } catch (e) {}
 
       // 1. If returning to Home
       if (pageId === 'home') {

@@ -16,6 +16,12 @@ import {
   TickerMarqueeConfig,
   WhatsAppGroupItem,
 } from '../types/portal';
+import {
+  applyFestivalToPublicDom,
+  flushQueuedFestivalIfWaiting,
+  isFestivalSplashCurrentlyOpen,
+  setOnFestivalSplashClosed,
+} from './festivalOverlay';
 
 const WA_SVG_ICON = `<svg class="wa-svg-inline" viewBox="0 0 24 24" style="width:1.15rem; height:1.15rem; fill:currentColor; vertical-align:middle;"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.312.045-.694.062-2.126-.525-1.704-.7-2.779-2.42-2.864-2.535-.086-.115-.691-.92-1.077-.92-.387 0-.58.077-.788.286-.208.208-.795.777-.795 1.895 0 1.118.814 2.197.928 2.35.114.153 1.589 2.426 3.849 3.401.538.232.958.371 1.286.475.541.172 1.033.148 1.423.09.435-.065 1.336-.546 1.527-1.072.191-.527.191-.979.134-1.073-.058-.094-.211-.153-.443-.269z"/><path d="M12 2C6.477 2 2 6.477 2 12c0 1.891.524 3.66 1.436 5.176L2 22l4.98-1.398A9.957 9.957 0 0 0 12 22c5.523 0 10-4.477 10-10S17.523 2 12 2zm0 18.167c-1.636 0-3.16-.487-4.437-1.326l-.318-.21-2.96.83.844-2.884-.23-.332A8.12 8.12 0 0 1 3.833 12c0-4.503 3.664-8.167 8.167-8.167 4.503 0 8.167 3.664 8.167 8.167 0 4.503-3.664 8.167-8.167 8.167z"/></svg>`;
 
@@ -64,6 +70,19 @@ let spotlightTickTimer: number | null = null;
 let spotlightCloseTimer: number | null = null;
 let spotlightFadeTimer: number | null = null;
 let spotlightEscHandler: ((e: KeyboardEvent) => void) | null = null;
+
+function flushPendingNoticeIfReady() {
+  if (isSpotlightCurrentlyOpen || isFestivalSplashCurrentlyOpen()) return;
+  if (pendingNoticeSnapshot) {
+    const queued = pendingNoticeSnapshot;
+    pendingNoticeSnapshot = null;
+    applyNoticeToPublicDom(queued.data, queued.ready);
+  }
+}
+
+setOnFestivalSplashClosed(() => {
+  flushPendingNoticeIfReady();
+});
 
 function ensureSpotlightStyles() {
   if (typeof document === 'undefined' || document.getElementById('mdhss-spotlight-style')) return;
@@ -330,15 +349,14 @@ export function closeSocialSpotlightOverlay() {
       if (el) el.remove();
       document.body.style.overflow = '';
       isSpotlightCurrentlyOpen = false;
-      if (pendingNoticeSnapshot) {
-        const queued = pendingNoticeSnapshot;
-        pendingNoticeSnapshot = null;
-        applyNoticeToPublicDom(queued.data, queued.ready);
-      }
+      flushQueuedFestivalIfWaiting();
+      flushPendingNoticeIfReady();
     }, 220);
   } else {
     document.body.style.overflow = '';
     isSpotlightCurrentlyOpen = false;
+    flushQueuedFestivalIfWaiting();
+    flushPendingNoticeIfReady();
   }
 }
 
@@ -595,7 +613,12 @@ export function applySocialSpotlightToPublicDom(
 
   const spotlightVer = (spotlightData.updatedAt || spotlightData.url || 'sp-v1').trim();
   const sessionKey = 'mdhss_social_spotlight_seen_' + spotlightVer;
-  const alreadyShownThisVisit = sessionStorage.getItem(sessionKey) === 'true';
+  let alreadyShownThisVisit = false;
+  try {
+    alreadyShownThisVisit = sessionStorage.getItem(sessionKey) === 'true';
+  } catch {
+    alreadyShownThisVisit = false;
+  }
 
   if (alreadyShownThisVisit || lastAutoSpotlightVersion === spotlightVer) {
     return;
@@ -683,8 +706,14 @@ export function applyNoticeToPublicDom(noticeData: PopupNoticeConfig | null, rea
   }
 
   const noticeVer = (noticeData.updatedAt || noticeData.title || 'v1').trim();
-  const lastSeenVer = localStorage.getItem('mdhss_notice_last_seen_ver');
-  const sessionDismissed = sessionStorage.getItem('mdhss_notice_dismissed_' + noticeVer);
+  let lastSeenVer: string | null = null;
+  let sessionDismissed: string | null = null;
+  try {
+    lastSeenVer = localStorage.getItem('mdhss_notice_last_seen_ver');
+    sessionDismissed = sessionStorage.getItem('mdhss_notice_dismissed_' + noticeVer);
+  } catch {
+    // ignore storage errors
+  }
   const isNewOrUpdated = lastSeenVer !== noticeVer;
 
   if (bellPulse) {
@@ -696,8 +725,8 @@ export function applyNoticeToPublicDom(noticeData: PopupNoticeConfig | null, rea
   const rawHash = (window.location.hash || '').replace(/^#/, '').trim().toLowerCase();
   if (currentPage === 'admin' || rawHash === 'admin') return;
 
-  // If 3-second full-page Social Spotlight is currently displaying, queue notice until it finishes
-  if (isSpotlightCurrentlyOpen) {
+  // If 3-second Social Spotlight or 3-second Festival Big Splash is displaying, queue notice until finished
+  if (isSpotlightCurrentlyOpen || isFestivalSplashCurrentlyOpen()) {
     pendingNoticeSnapshot = { data: noticeData, ready };
     return;
   }
@@ -747,10 +776,16 @@ export function applyTickerToPublicDom(tickerData: TickerMarqueeConfig | null, r
   const bar = document.getElementById('portalMarqueeBar');
   if (!bar) return;
 
-  const currentPage = (window as any)._currentAppPage || 'home';
-  if (currentPage === 'admin' || currentPage === 'teacher') {
+  const currentPage = (window as any)._currentAppPage || '';
+  const rawHash = (window.location.hash || '').replace(/^#/, '').trim().toLowerCase();
+  if (
+    currentPage === 'admin' ||
+    currentPage === 'teacher' ||
+    rawHash === 'admin' ||
+    rawHash === 'teacher'
+  ) {
     bar.style.setProperty('display', 'none', 'important');
-    lastRenderedTickerSig = 'hidden:' + currentPage;
+    lastRenderedTickerSig = 'hidden:' + (currentPage || rawHash);
     return;
   }
 
@@ -917,8 +952,15 @@ export function applyResultLinkToPublicDom(config: ResultLinkConfig | null) {
 }
 
 export function syncAllPublicDom(snapshot: PortalStoreSnapshot) {
-  // Run Social Spotlight first so if active, Notice Popup cleanly waits until the 3-second ad finishes
+  // 1. Social Spotlight (if active) plays first
   applySocialSpotlightToPublicDom(snapshot.socialSpotlight, snapshot.ready.socialSpotlight);
+  // 2. Festival 3s Big Splash + 20s Home Decoration (waits cleanly if Spotlight is open)
+  applyFestivalToPublicDom(
+    snapshot.festivalCelebration,
+    snapshot.ready.festivalCelebration,
+    isSpotlightCurrentlyOpen
+  );
+  // 3. Notice Popup (waits cleanly if Spotlight or Festival splash is open)
   applyNoticeToPublicDom(snapshot.popupNotice, snapshot.ready.popupNotice);
   applyTickerToPublicDom(snapshot.tickerMarquee, snapshot.ready.tickerMarquee);
   applyWhatsAppGroupsToPublicDom(snapshot.whatsappGroups, snapshot.ready.whatsappGroups);

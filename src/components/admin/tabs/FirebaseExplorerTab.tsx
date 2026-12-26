@@ -23,6 +23,7 @@ function formatBytes(bytes: number): string {
 const SETTING_META: Record<string, { label: string; color: string }> = {
   popup_notification: { label: '📢 सूचना पॉपअप (popup_notification)', color: 'text-sky-700' },
   social_spotlight: { label: '✨ सोशल स्पॉटलाइट (social_spotlight)', color: 'text-pink-700' },
+  festival_celebration: { label: '🎉 उत्सव व त्यौहार सजावट (festival_celebration)', color: 'text-amber-700' },
   ticker_marquee: { label: '🚩 प्रवेश सूचना पट्टी (ticker_marquee)', color: 'text-rose-700' },
   whatsapp_groups: { label: '💬 व्हाट्सएप ग्रुप्स (whatsapp_groups)', color: 'text-emerald-700' },
   gallery_images: { label: '📸 कस्टम गैलरी (gallery_images)', color: 'text-violet-700' },
@@ -221,6 +222,7 @@ export default function FirebaseExplorerTab({ onToast, onConfirm }: Props) {
           >
             <option value="popup_notification">settings/popup_notification</option>
             <option value="social_spotlight">settings/social_spotlight</option>
+            <option value="festival_celebration">settings/festival_celebration</option>
             <option value="ticker_marquee">settings/ticker_marquee</option>
             <option value="whatsapp_groups">settings/whatsapp_groups</option>
             <option value="gallery_images">settings/gallery_images</option>
